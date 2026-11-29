@@ -1,0 +1,78 @@
+---
+- name: postgres setup
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - vars.yml
+
+  tasks:
+    - name: run postgres container
+      containers.podman.podman_container:
+        name: "{{ pg_container_name }}"
+        image: "{{ pg_image }}"
+        state: started
+        env:
+          POSTGRES_DB: "{{ db_name }}"
+          POSTGRES_USER: "{{ db_user }}"
+          POSTGRES_PASSWORD: "{{ db_password }}"
+        ports:
+          - "{{ pg_port }}:5432"
+
+    - name: wait for postgres
+      wait_for:
+        host: "{{ pg_host }}"
+        port: "{{ pg_port }}"
+        state: started
+
+    - name: create users table
+      community.postgresql.postgresql_query:
+        db: "{{ db_name }}"
+        login_host: "{{ pg_host }}"
+        login_port: "{{ pg_port }}"
+        login_user: "{{ db_user }}"
+        login_password: "{{ db_password }}"
+        query: |
+          CREATE TABLE IF NOT EXISTS users (
+            id SERIAL PRIMARY KEY,
+            first_name VARCHAR(100) NOT NULL,
+            last_name VARCHAR(100) NOT NULL,
+            phone_number VARCHAR(30),
+            email_address VARCHAR(255),
+            department VARCHAR(100)
+          );
+
+- name: build flask image
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - vars.yml
+
+  tasks:
+    - name: build image
+      containers.podman.podman_image:
+        name: "{{ flask_image_name }}"
+        path: "."
+        build:
+          file: "Containerfile"
+        state: build
+
+- name: run flask app
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - vars.yml
+
+  tasks:
+    - name: start flask container
+      containers.podman.podman_container:
+        name: "{{ flask_container_name }}"
+        image: "{{ flask_image_name }}"
+        state: started
+        recreate: true
+        network: host
+        ports:
+          - "{{ flask_port }}:5000"
+
+    - name: check webpage
+      uri:
+        url: "http://{{ pg_host }}:{{ flask_port }}/"
