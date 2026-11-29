@@ -1,0 +1,12 @@
+FROM docker.io/library/python:3.12-slim
+
+WORKDIR /app
+
+RUN pip install flask psycopg2
+
+COPY plachta_app.py /app/
+COPY templates /app/templates/
+
+EXPOSE 5000
+
+CMD ["python", "/app/plachta_app.py"]
